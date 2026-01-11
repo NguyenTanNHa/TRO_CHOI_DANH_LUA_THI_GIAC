@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thử Thách Stroop - Phiên Bản Nâng Cấp</title>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* --- CSS: GIAO DIỆN & ANIMATION --- */
+        :root {
+            --bg-color: #120458; /* Xanh tím than đậm */
+            --container-bg: rgba(255, 255, 255, 0.1);
+            --text-color: #ffffff;
+            --accent-green: #00E676;
+            --accent-red: #FF1744;
+            --accent-yellow: #FFEA00;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Nunito', sans-serif; /* Dùng font mới */
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* Hiệu ứng nền chuyển động mượt mà */
+        .moving-bg {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(45deg, #120458, #4a148c, #311b92);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            z-index: -2;
+        }
+        @keyframes gradientBG { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+
+        /* Khung chứa chính của trò chơi */
+        .game-container {
+            background: var(--container-bg);
+            backdrop-filter: blur(20px); /* Hiệu ứng kính mờ */
+            border-radius: 30px;
+            padding: 40px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            text-align: center;
+            position: relative;
+            width: 80%;
+            max-width: 800px;
+        }
+
+        /* Thanh trạng thái (Điểm/Thời gian) */
+        .stats-bar {
+            display: flex;
+            justify-content: space-around;
+            font-size: 1.8rem;
+            font-weight: 900;
+            margin-bottom: 30px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        .score-box span { color: var(--accent-green); }
+        .timer-box span { color: var(--accent-yellow); }
+        .pop { animation: pop 0.3s ease-out; }
+        @keyframes pop { 50% { transform: scale(1.4); } }
+
+        /* Khu vực hiển thị từ khóa - Hiệu ứng lật thẻ */
+        .word-stage {
+            perspective: 1000px;
+            height: 250px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+        .word-display {
+            font-size: 9rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            text-shadow: 4px 4px 15px rgba(0,0,0,0.4);
+            /* Ẩn mặt sau khi lật */
+            backface-visibility: hidden; 
+            transition: transform 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        /* Class để kích hoạt hiệu ứng lật */
+        .word-flip-in { transform: rotateX(0deg); opacity: 1;}
+        .word-flip-out { transform: rotateX(90deg); opacity: 0; }
+
+        /* Hiệu ứng rung khi sai */
+        .shake { animation: shake 0.5s; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-20px) rotate(-5deg); color: var(--accent-red) !important; } /* Đổi màu đỏ khi sai */
+            40%, 80% { transform: translateX(20px) rotate(5deg); }
+        }
+
+        /* Các nút chọn */
+        .options-container {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr); /* 2 cột */
+            gap: 25px;
+        }
+        .btn-option {
+            background: rgba(255, 255, 255, 0.05);
+            border: 3px solid transparent;
+            padding: 25px;
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: white;
+            cursor: pointer;
+            border-radius: 20px;
+            transition: all 0.3s ease;
+            font-family: 'Nunito', sans-serif;
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-option:hover {
+            transform: translateY(-5px) scale(1.02);
+            background: rgba(255, 255, 255, 0.15);
+            box-shadow: 0 15px 30px rgba(0,0,0,0.3);
+        }
+        /* Hiệu ứng ánh sáng quét qua nút khi hover */
+        .btn-option::after {
+            content: '';
+            position: absolute; top: -50%; left: -50%; width: 200%; height: 200%;
+            background: linear-gradient(to bottom right, rgba(255,255,255,0) 20%, rgba(255,255,255,0.2) 50%, rgba(255,255,255,0) 80%);
+            transform: rotate(45deg); transition: all 0.5s; opacity: 0;
+        }
+        .btn-option:hover::after { opacity: 1; transform: rotate(45deg) translate(50%, 50%); }
+
+
+        /* Màn hình phủ (Start/End) */
+        .overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(18, 4, 88, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            transition: opacity 0.5s;
+        }
+        .overlay.hidden { opacity: 0; pointer-events: none; }
+        .overlay h1 { font-size: 5rem; margin-bottom: 10px; color: var(--accent-yellow); text-transform: uppercase; letter-spacing: 5px; }
+        .btn-start {
+            padding: 20px 60px;
+            font-size: 2.5rem;
+            font-weight: 900;
+            background: linear-gradient(to right, var(--accent-red), var(--accent-yellow));
+            color: var(--bg-color);
+            border: none;
+            border-radius: 60px;
+            cursor: pointer;
+            box-shadow: 0 10px 30px rgba(233, 69, 96, 0.5);
+            transition: transform 0.2s;
+            animation: pulseBtn 2s infinite;
+            font-family: 'Nunito', sans-serif;
+        }
+        .btn-start:hover { transform: scale(1.1); filter: brightness(1.2); }
+        @keyframes pulseBtn { 0% { box-shadow: 0 0 0 0 rgba(255, 23, 68, 0.7); } 70% { box-shadow: 0 0 0 25px rgba(255, 23, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 23, 68, 0); } }
+
+        /* Emoji phản hồi */
+        .feedback-emoji {
+            position: absolute;
+            font-size: 4rem;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            animation: floatUpAndFade 1s forwards;
+            z-index: 10;
+        }
+        @keyframes floatUpAndFade {
+            0% { opacity: 1; transform: translate(-50%, -50%) scale(0.5); }
+            100% { opacity: 0; transform: translate(-50%, -150%) scale(1.5); }
+        }
+
+        /* Pháo giấy (Confetti) */
+        .confetti {
+            position: absolute;
+            width: 10px; height: 10px;
+            background: #f00;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="moving-bg"></div>
+
+    <audio id="bg-music" loop><source src="nhac-nen.mp3" type="audio/mpeg"></audio>
+    <audio id="sound-correct"><source src="dung.mp3" type="audio/mpeg"></audio>
+    <audio id="sound-wrong"><source src="sai.mp3" type="audio/mpeg"></audio>
+    <audio id="sound-gameover"><source src="het-gio.mp3" type="audio/mpeg"></audio>
+
+
+    <div id="start-screen" class="overlay">
+        <h1>Cú Lừa Màu Sắc</h1>
+        <p style="font-size: 2rem;">Nhìn MÀU - Đừng đọc CHỮ!</p>
+        <button class="btn-start" onclick="startGame()">SẴN SÀNG!</button>
+    </div>
+
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 style="color: var(--accent-red)">HẾT GIỜ!</h1>
+        <p style="font-size: 2.5rem;">Tổng điểm: <strong id="final-score" style="color: var(--accent-yellow); font-size: 4rem;">0</strong></p>
+        <button class="btn-start" onclick="startGame()">CHƠI LẠI</button>
+    </div>
+
+    <div class="game-container">
+        <div class="stats-bar">
+            <div class="score-box">ĐIỂM: <span id="score">0</span></div>
+            <div class="timer-box">THỜI GIAN: <span id="time">30</span>s</div>
+        </div>
+
+        <div class="word-stage">
+            <div id="word-display" class="word-display word-flip-out">...</div>
+        </div>
+
+        <div class="options-container" id="options-container">
+            </div>
+    </div>
+
+    <script>
+        /* --- JAVASCRIPT: LOGIC TRÒ CHƠI --- */
+        
+        const COLORS = [
+            { name: "ĐỎ", hex: "#FF3333" },
+            { name: "XANH DƯƠNG", hex: "#3366FF" },
+            { name: "XANH LÁ", hex: "#00E676" },
+            { name: "VÀNG", hex: "#FFD600" },
+            { name: "TÍM", hex: "#D500F9" },
+            { name: "CAM", hex: "#FF6D00" } 
+        ];
+
+        let score = 0;
+        let timeLeft = 30;
+        let timerInterval;
+        let currentColorObj = {};
+        let isAnimating = false; // Ngăn chặn spam nút khi đang chuyển cảnh
+
+        // Lấy các element từ HTML
+        const wordDisplay = document.getElementById('word-display');
+        const scoreEl = document.getElementById('score');
+        const timeEl = document.getElementById('time');
+        const optionsContainer = document.getElementById('options-container');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const finalScoreEl = document.getElementById('final-score');
+        const gameContainer = document.querySelector('.game-container');
+
+        // Lấy âm thanh
+        const bgMusic = document.getElementById('bg-music');
+        const soundCorrect = document.getElementById('sound-correct');
+        const soundWrong = document.getElementById('sound-wrong');
+        const soundGameOver = document.getElementById('sound-gameover');
+
+        // Hàm tiện ích: Phát âm thanh an toàn (không lỗi nếu thiếu file)
+        function playSound(soundElement) {
+            if (soundElement && soundElement.readyState >= 2) {
+                soundElement.currentTime = 0;
+                soundElement.play().catch(e => console.log("Chưa có file âm thanh, bỏ qua."));
+            }
+        }
+
+
+        function startGame() {
+            score = 0;
+            timeLeft = 45; // Tăng thời gian lên xíu cho vui
+            scoreEl.innerText = score;
+            timeEl.innerText = timeLeft;
+            isAnimating = false;
+            
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            
+            playSound(bgMusic); // Bật nhạc nền
+            
+            generateButtons();
+            nextTurn();
+            
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timeEl.innerText = timeLeft;
+                
+                if(timeLeft <= 10) {
+                    timeEl.parentElement.classList.add('pop');
+                    timeEl.style.color = 'var(--accent-red)';
+                } else {
+                     timeEl.parentElement.classList.remove('pop');
+                     timeEl.style.color = 'var(--accent-yellow)';
+                }
+
+                if (timeLeft <= 0) {
+                    endGame();
+                }
+            }, 1000);
+        }
+
+        function generateButtons() {
+            optionsContainer.innerHTML = '';
+            // Trộn ngẫu nhiên thứ tự nút
+            let shuffledColors = [...COLORS].sort(() => Math.random() - 0.5);
+            
+            shuffledColors.forEach(color => {
+                const btn = document.createElement('button');
+                btn.classList.add('btn-option');
+                btn.innerText = color.name;
+                // Màu viền là màu của nút đó
+                btn.style.borderColor = color.hex; 
+                btn.onclick = () => checkAnswer(color.hex);
+                optionsContainer.appendChild(btn);
+            });
+        }
+
+        function nextTurn() {
+            isAnimating = true;
+            // Hiệu ứng lật ra ngoài trước khi đổi chữ
+            wordDisplay.classList.remove('word-flip-in');
+            wordDisplay.classList.add('word-flip-out');
+
+            setTimeout(() => {
+                // Logic chọn màu cũ
+                const randomTextIndex = Math.floor(Math.random() * COLORS.length);
+                const textObj = COLORS[randomTextIndex];
+                
+                let randomColorIndex = Math.floor(Math.random() * COLORS.length);
+                // Đảm bảo màu mực khác nội dung chữ (để khó hơn)
+                while (COLORS[randomColorIndex].name === textObj.name && COLORS.length > 1) {
+                      randomColorIndex = Math.floor(Math.random() * COLORS.length);
+                }
+                currentColorObj = COLORS[randomColorIndex];
+
+                wordDisplay.innerText = textObj.name;
+                wordDisplay.style.color = currentColorObj.hex;
+
+                // Hiệu ứng lật vào trong
+                wordDisplay.classList.remove('word-flip-out');
+                wordDisplay.classList.add('word-flip-in');
+                isAnimating = false;
+            }, 300); // Đợi 300ms cho hiệu ứng lật ra hoàn tất
+        }
+
+        function checkAnswer(selectedHex) {
+            if (timeLeft <= 0 || isAnimating) return;
+
+            if (selectedHex === currentColorObj.hex) {
+                // ĐÚNG
+                score++;
+                scoreEl.innerText = score;
+                playSound(soundCorrect);
+                showFeedback("👍"); // Hiện emoji
+                shootConfetti(); // Bắn pháo giấy
+                scoreEl.parentElement.classList.add('pop');
+                setTimeout(() => scoreEl.parentElement.classList.remove('pop'), 300);
+                nextTurn();
+            } else {
+                // SAI
+                playSound(soundWrong);
+                showFeedback("😱"); // Hiện emoji sai
+                wordDisplay.classList.add('shake');
+                setTimeout(() => wordDisplay.classList.remove('shake'), 500);
+            }
+        }
+
+        // Hàm hiện Emoji phản hồi
+        function showFeedback(emoji) {
+            const feedback = document.createElement('div');
+            feedback.classList.add('feedback-emoji');
+            feedback.innerText = emoji;
+            gameContainer.appendChild(feedback);
+            setTimeout(() => feedback.remove(), 1000);
+        }
+
+        // Hàm bắn pháo giấy (Confetti) đơn giản
+        function shootConfetti() {
+             for (let i = 0; i < 30; i++) {
+                const confetti = document.createElement('div');
+                confetti.classList.add('confetti');
+                confetti.style.left = '50%';
+                confetti.style.top = '50%';
+                confetti.style.backgroundColor = COLORS[Math.floor(Math.random() * COLORS.length)].hex;
+                
+                // Tạo chuyển động ngẫu nhiên
+                const x = (Math.random() - 0.5) * 500;
+                const y = (Math.random() - 0.5) * 500;
+                const rotate = Math.random() * 360;
+                
+                confetti.animate([
+                    { transform: `translate(0,0) rotate(0deg)`, opacity: 1 },
+                    { transform: `translate(${x}px, ${y}px) rotate(${rotate}deg)`, opacity: 0 }
+                ], {
+                    duration: 1000 + Math.random() * 500,
+                    easing: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)',
+                    fill: 'forwards'
+                });
+
+                document.body.appendChild(confetti);
+                setTimeout(() => confetti.remove(), 1500);
+            }
+        }
+
+
+        function endGame() {
+            clearInterval(timerInterval);
+            bgMusic.pause(); 
+            bgMusic.currentTime = 0;
+            playSound(soundGameOver);
+            
+            finalScoreEl.innerText = score;
+            gameOverScreen.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
